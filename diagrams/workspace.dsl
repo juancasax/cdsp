@@ -20,10 +20,10 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
         cdsp = softwareSystem "Central Data Service Playground (CDSP)" "Central data service playground providing information, knowledge, graph retrieval and supporting data services." {
 
             informationLayerServer = container "Information Layer Server" "Provides access to information-layer data and abstracts the underlying time-series data store." "Node.js" {
-                dbRouter = component "DB Router" "Provides information layer data in tree-like format. Abstracts data store details." "Node.js, WebSocket server"
-                iotdbHandler = component "IoTDB Handler" "Provides information layer data in tree-like format. Abstracts data store details." "Node.js, IoTDB client"
+                dbRouter = component "DB Router" "Receives client requests (get, set, subscribe, unsubscribe) and passes them to the data store handler." "Node.js, JSON-RPC 2.0 over WebSocket"
+                iotdbHandler = component "IoTDB Handler" "Reads and writes data points in IoTDB, serves subscriptions by polling and checks data points against the data point schema." "Node.js, IoTDB client"
 
-                dbRouter -> iotdbHandler "(De-)Auth / Read / Write / Subscribe" "in-process"
+                dbRouter -> iotdbHandler "Passes get, set, subscribe and unsubscribe requests to" "in-process"
             }
 
             timeseriesDataServer = container "Timeseries Data Server" "Serves timeseries data in VSS and other data models." "Apache IoTDB" {
@@ -81,7 +81,7 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
             // Information Layer external relationships
             informationLayerServer.dbRouter -> onboardOffboardApplications "Consuming Information" "JSON-RPC 2.0 over WebSocket"
             onboardOffboardApplications -> cdsp.informationLayerServer.dbRouter "Contributing Information" "JSON-RPC 2.0 over WebSocket"
-            informationLayerServer.iotdbHandler -> timeseriesDataServer "Read / Write / (Subscribe)" "IoTDB Node.js client"
+            informationLayerServer.iotdbHandler -> timeseriesDataServer "Reads, writes and polls data points in" "IoTDB Node.js client"
             informationLayerServer.dbRouter -> knowledgeLayerServer.connector "Provides Information" "JSON-RPC 2.0 over WebSocket"
             knowledgeEngineer -> cdsp.informationLayerServer.dbRouter "Provides semantic context for later conversion" "e.g. SHACL"
             cdsp.remotiveLabsBridge -> cdsp.informationLayerServer.dbRouter "Writes current value of data stream" "JSON-RPC 2.0 over WebSocket"
