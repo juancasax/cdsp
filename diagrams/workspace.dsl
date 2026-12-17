@@ -30,21 +30,25 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
                 tags "Database"
             }
 
-            knowledgeLayerServer = container "Knowledge Layer Server" "Converts information-layer data to graph data and provides knowledge-graph reasoning and query capabilities." "C++" {
-                convertor = component "Convertor" "Converts tree-like data (JSON) into graph data (RDF) and vice versa." "C++"
-                connector = component "Connector" "Connects Knowledge Layer to Information Layer and manages data tasks within the KL." "C++, WebSocket client"
-                reasonerAdaptor = component "Reasoner-Adaptor" "Interacts with the graph database and reasoner by API (e.g. imports RDF data and rules and executes queries)." "C++"
-                rdfReasoner = component "RDF Reasoner Service and Knowledge Graph" "Stores RDF data, executes rules, and evaluates queries." "RDFox or RDF4J"
+            group "Knowledge Layer" {
+                knowledgeLayerServer = container "Knowledge Layer Server" "Connects to the Information Layer, turns its data into RDF, runs the reasoning queries and holds the inference engine adapters." "C++" {
+                    convertor = component "Convertor" "Converts tree-like data (JSON) into graph data (RDF) and vice versa." "C++"
+                    connector = component "Connector" "Connects Knowledge Layer to Information Layer and manages data tasks within the KL." "C++, WebSocket client"
+                    reasonerAdaptor = component "Reasoner Adapters" "One adapter per inference engine (CQELS, RDFox, RDF4J) behind a common interface, chosen by inference_engine in model_config.json." "C++"
 
-                reasonerAdaptor -> rdfReasoner "Send triples, rules, queries" "HTTP"
-                reasonerAdaptor -> rdfReasoner "Subscribes to new inferred triples" "HTTP"
-                reasonerAdaptor -> connector "Inference result (rules)" "HTTP"
-                reasonerAdaptor -> connector "Inference result (query)" "HTTP"
-                connector -> reasonerAdaptor "Trigger Graph database interactions (ontologies, triples, rules)" "HTTP"
-                connector -> convertor "Sends tree-like data (json)" "HTTP"
-                convertor -> connector "Sends Graph data (RDF)" "HTTP"
-                convertor -> connector "Sends tree-like data (json)" "HTTP"
-                connector -> convertor "Sends Graph data (RDF)" "HTTP"
+                    reasonerAdaptor -> connector "Inference result (rules)" "HTTP"
+                    reasonerAdaptor -> connector "Inference result (query)" "HTTP"
+                    connector -> reasonerAdaptor "Trigger Graph database interactions (ontologies, triples, rules)" "HTTP"
+                    connector -> convertor "Sends tree-like data (json)" "HTTP"
+                    convertor -> connector "Sends Graph data (RDF)" "HTTP"
+                    convertor -> connector "Sends tree-like data (json)" "HTTP"
+                    connector -> convertor "Sends Graph data (RDF)" "HTTP"
+                }
+
+                inferenceEngineService = container "Inference Engine Service" "Stores RDF data and evaluates rules and queries. One engine runs, chosen by the Compose profile." "CQELS (default), RDFox or RDF4J"
+
+                knowledgeLayerServer.reasonerAdaptor -> inferenceEngineService "Sends data, rules and queries to" "HTTP REST"
+                knowledgeLayerServer -> inferenceEngineService "Loads data and runs queries using" "HTTP REST"
             }
 
             vectorStorageServer = container "Vector Storage Server" "Stores ontology node embeddings." "e.g. Chroma" {
