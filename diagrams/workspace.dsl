@@ -19,21 +19,21 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
 
         cdsp = softwareSystem "Central Data Service Playground (CDSP)" "Central data service playground providing information, knowledge, graph retrieval and supporting data services." {
 
-            informationLayerServer = container "CDSP Information Layer Server" "Provides access to information-layer data and abstracts the underlying time-series data store." "Node.js" {
-                dbRouter = component "DB Router" "Provides information layer data in tree-like format. Abstracts data store details" "Node.JS Websocket Server"
-                iotdbHandler = component "IotDB Handler" "Provides information layer data in tree-like format. Abstracts data store details" "Node.JS Websocket Server"
+            informationLayerServer = container "Information Layer Server" "Provides access to information-layer data and abstracts the underlying time-series data store." "Node.js" {
+                dbRouter = component "DB Router" "Provides information layer data in tree-like format. Abstracts data store details." "Node.js, WebSocket server"
+                iotdbHandler = component "IoTDB Handler" "Provides information layer data in tree-like format. Abstracts data store details." "Node.js, IoTDB client"
 
-                dbRouter -> iotdbHandler "(De-)Auth / Read / Write / Subscribe" "Service Call"
+                dbRouter -> iotdbHandler "(De-)Auth / Read / Write / Subscribe" "in-process"
             }
 
-            timeseriesDataServer = container "Timeseries Data Server" "Serves timeseries data in VSS and other data-models" "Apache IoTDB" {
+            timeseriesDataServer = container "Timeseries Data Server" "Serves timeseries data in VSS and other data models." "Apache IoTDB" {
                 tags "Database"
             }
 
-            knowledgeLayerServer = container "CDSP Knowledge Layer Server" "Converts information-layer data to graph data and provides knowledge-graph reasoning and query capabilities." "C++" {
-                convertor = component "Convertor" "Converts tree-like data (json) into graph data (RDF) and vice versa" "C++"
-                connector = component "Connector" "Connects Knowledge Layer to Information Layer and manage data tasks within KL" "Websocket Client"
-                reasonerAdaptor = component "Reasoner-Adaptor" "Interacts with Graph database and reasoner by API (e.g. allows import of RDF data and rules and execute queries)" "C++"
+            knowledgeLayerServer = container "Knowledge Layer Server" "Converts information-layer data to graph data and provides knowledge-graph reasoning and query capabilities." "C++" {
+                convertor = component "Convertor" "Converts tree-like data (JSON) into graph data (RDF) and vice versa." "C++"
+                connector = component "Connector" "Connects Knowledge Layer to Information Layer and manages data tasks within the KL." "C++, WebSocket client"
+                reasonerAdaptor = component "Reasoner-Adaptor" "Interacts with the graph database and reasoner by API (e.g. imports RDF data and rules and executes queries)." "C++"
                 rdfReasoner = component "RDF Reasoner Service and Knowledge Graph" "Stores RDF data, executes rules, and evaluates queries." "RDFox or RDF4J"
 
                 reasonerAdaptor -> rdfReasoner "Send triples, rules, queries" "HTTP"
@@ -47,12 +47,14 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
                 connector -> convertor "Sends Graph data (RDF)" "HTTP"
             }
 
-            vectorStorageServer = container "Vector Storage Server" "Ontology Node Embeddings" "e.g. Chroma" {
-                tags "Database"
+            vectorStorageServer = container "Vector Storage Server" "Stores ontology node embeddings." "e.g. Chroma" {
+                tags "Database" "WIP"
             }
 
-            graphRetrievalMcpServer = container "(WIP) CDSP Graph Retrieval MCP Server" "Provides graph retrieval strategies to AI agents through MCP." "TypeScript" {
-                mcpTransport = component "MCP Transport" "Exposes all strategies as MCP tools. Handles Session and Auth" "Streamable HTTP"
+            graphRetrievalMcpServer = container "Graph Retrieval MCP Server" "Provides graph retrieval strategies to AI agents through MCP." "TypeScript" {
+                tags "WIP"
+
+                mcpTransport = component "MCP Transport" "Exposes all strategies as MCP tools. Handles session and auth." "MCP Streamable HTTP"
                 strategyLayer = component "Strategy Layer" "seed_expand, local_fanout, path_find, timeseries_aware + extensible" "TypeScript"
                 sharedServices = component "Shared Services" "Semantic Search, Graph Traversal, Live Data, Temporal Analysis" "TypeScript"
                 knowledgeGraphAdapter = component "Knowledge Graph Adapter" "query (sparql), traverse (seeds), pathFind(from, to), describe(iri)" "Interface"
@@ -60,47 +62,47 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
                 informationLayerAdapter = component "Information Layer Adapter" "get(path, instance), subscribe(path), timeseries(path, range)" "Interface"
 
                 mcpTransport -> strategyLayer "Dispatches to selected strategy" "in-process"
-                strategyLayer -> sharedServices "Delegates Retrieval Operations" "in-process"
-                sharedServices -> vectorStoreAdapter "Semantic Node Search" "in-process"
-                sharedServices -> knowledgeGraphAdapter "Graph Queries and Traversal" "in-process"
-                sharedServices -> informationLayerAdapter "Live Data and Timeseries" "in-process"
+                strategyLayer -> sharedServices "Delegates retrieval operations" "in-process"
+                sharedServices -> vectorStoreAdapter "Semantic node search" "in-process"
+                sharedServices -> knowledgeGraphAdapter "Graph queries and traversal" "in-process"
+                sharedServices -> informationLayerAdapter "Live data and timeseries" "in-process"
             }
 
-            remotiveLabsBridge = container "RemotiveLabs Bridge" "Streams subscribed timeseries data from RemotiveLabs virtual signal platform to Playground data store" "Python" {
+            remotiveLabsBridge = container "RemotiveLabs Bridge" "Streams subscribed timeseries data from the RemotiveLabs virtual signal platform to the playground data store." "Python" {
                 -> remotiveLabsPlatform "Subscribes to signals" "Remotive API"
                 remotiveLabsPlatform -> cdsp.remotiveLabsBridge "Sends signal data timeseries" "Remotive API"
-                -> cdsp.timeseriesDataServer "Writes timeseries data stream" "IoTDB API/SQL"                
+                -> cdsp.timeseriesDataServer "Writes timeseries data stream" "IoTDB API/SQL"
             }
 
-            vissServer = container "VISS Server" "Serves VSS data via the VISS AP" "VISSR" {
+            vissServer = container "VISS Server" "Serves VSS data via the VISS API." "VISSR" {
                 -> cdsp.timeseriesDataServer "Sends VSS get/set requests to" "IoTDB API/SQL"
             }
 
             // Information Layer external relationships
-            informationLayerServer.dbRouter -> onboardOffboardApplications "Consuming Information" "Websocket API"
-            onboardOffboardApplications -> cdsp.informationLayerServer.dbRouter "Contributing Information" "Websocket API"
-            informationLayerServer.iotdbHandler -> timeseriesDataServer "Read / Write / (Subscribe)" "Node.js client"
-            informationLayerServer.dbRouter -> knowledgeLayerServer.connector "Provides Information" "Websocket API"
+            informationLayerServer.dbRouter -> onboardOffboardApplications "Consuming Information" "JSON-RPC 2.0 over WebSocket"
+            onboardOffboardApplications -> cdsp.informationLayerServer.dbRouter "Contributing Information" "JSON-RPC 2.0 over WebSocket"
+            informationLayerServer.iotdbHandler -> timeseriesDataServer "Read / Write / (Subscribe)" "IoTDB Node.js client"
+            informationLayerServer.dbRouter -> knowledgeLayerServer.connector "Provides Information" "JSON-RPC 2.0 over WebSocket"
             knowledgeEngineer -> cdsp.informationLayerServer.dbRouter "Provides semantic context for later conversion" "e.g. SHACL"
-            cdsp.remotiveLabsBridge -> cdsp.informationLayerServer.dbRouter "Writes current value of data stream" "Websocket API"
+            cdsp.remotiveLabsBridge -> cdsp.informationLayerServer.dbRouter "Writes current value of data stream" "JSON-RPC 2.0 over WebSocket"
 
             // Knowledge Layer external relationships
             knowledgeLayerServer.connector -> onboardOffboardApplications "Consuming Knowledge" "HTTP SPARQL"
-            knowledgeLayerServer.connector -> cdsp.informationLayerServer.dbRouter "Returns new Information" "Websocket API"
+            knowledgeLayerServer.connector -> cdsp.informationLayerServer.dbRouter "Returns new Information" "JSON-RPC 2.0 over WebSocket"
             knowledgeEngineer -> cdsp.knowledgeLayerServer.reasonerAdaptor "Initialize with ontologies and rules (representing business logic) and update" "HTTP"
 
             // Graph RAG Server external relationships
             aiAgents -> graphRetrievalMcpServer.mcpTransport "Invokes Graph Retrieval Tool" "MCP Streamable HTTP"
-            graphRetrievalMcpServer.informationLayerAdapter -> cdsp.informationLayerServer.dbRouter "Live and historical data" "Websocket API"
-            graphRetrievalMcpServer.knowledgeGraphAdapter -> cdsp.knowledgeLayerServer.connector "SPARQL QUERIES" "HTTP SPARQL"
-            vectorStorageServer -> graphRetrievalMcpServer.vectorStoreAdapter "Embedding Search" "HTTP REST"
+            graphRetrievalMcpServer.informationLayerAdapter -> cdsp.informationLayerServer.dbRouter "Live and historical data" "JSON-RPC 2.0 over WebSocket"
+            graphRetrievalMcpServer.knowledgeGraphAdapter -> cdsp.knowledgeLayerServer.connector "SPARQL queries" "HTTP SPARQL"
+            vectorStorageServer -> graphRetrievalMcpServer.vectorStoreAdapter "Embedding search" "HTTP REST"
         }
 
         cdspUser = person "CDSP user" "Developer or user of use-cases" {
             -> cdsp "Creates or operates use-cases using"
         }
 
-        southboundDataSources = softwareSystem "Southbound Data Sources" "e.g: real and virtual data feeder, simulator, gateway, ECUs" {
+        southboundDataSources = softwareSystem "Southbound Data Sources" "E.g. real and virtual data feeders, simulators, gateways, ECUs." {
             tags "External Software System"
 
             -> cdsp "Sends timeseries data (VSS + other data models) to" "IoTDB API/SQL"
@@ -131,7 +133,7 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
             -> cdsp.timeseriesDataServer "Sends Data Definition and Data Manipulation requests to" "IoTDB API/SQL"
         }
 
-        vissClients = softwareSystem "VISS Clients" "Clients manipulating VSS data using the VISS API " {
+        vissClients = softwareSystem "VISS Clients" "Clients manipulating VSS data using the VISS API." {
             tags "External Software System"
 
             -> cdsp.vissServer "Makes VISS get/set/sub requests for VSS data from" "VISS API"
@@ -143,30 +145,30 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
             include *
             exclude knowledgeEngineer remotiveLabsPlatform dbClients vissClients onboardOffboardApplications aiAgents
             autolayout tb
-            description "CDSP and its users and external software systems."
+            description "Who uses CDSP and which external systems send data to it, read data from it or work with it."
         }
 
         container cdsp "CDSP-Containers" {
             include *
             autolayout lr
-            description "The principal CDSP servers, stores, bridge and external dependencies."
+            description "The servers, data stores and bridges inside CDSP, and how users and external systems connect to them."
         }
 
         component cdsp.informationLayerServer "IL-Components" {
-            description "The component diagram for the Information Layer Container"
+            description "How the Information Layer Server takes client requests over WebSocket and reads and writes the timeseries data store."
             include *
             autolayout lr
         }
 
         component cdsp.knowledgeLayerServer "KL-Components" {
-            description "The component diagram for the Knowledge Layer Container"
+            description "How the Knowledge Layer Server gets data from the Information Layer, converts it to RDF, runs the reasoner and returns the results."
 
             include *
             autolayout lr
         }
 
         component cdsp.graphRetrievalMcpServer "Graph-RAG-Components" {
-            description "The component diagram for the Graph Retrieval MCP Server"
+            description "How the planned Graph Retrieval MCP Server gives AI agents graph retrieval tools over the knowledge graph, the vector store and the Information Layer."
 
             include *
             autolayout lr
@@ -197,6 +199,10 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
             }
             element "Database" {
                 shape cylinder
+            }
+            element "WIP" {
+                border dashed
+                opacity 60
             }
             relationship "Reconstructed" {
                 dashed true

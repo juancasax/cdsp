@@ -1,2 +1,5 @@
 # Structurizr Settings
 .structurizr
+
+# Structurizr local viewer
+workspace.json
