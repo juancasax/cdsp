@@ -32,17 +32,17 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
 
             group "Knowledge Layer" {
                 knowledgeLayerServer = container "Knowledge Layer Server" "Connects to the Information Layer, turns its data into RDF, runs the reasoning queries and holds the inference engine adapters." "C++" {
-                    convertor = component "Convertor" "Converts tree-like data (JSON) into graph data (RDF) and vice versa." "C++"
-                    connector = component "Connector" "Connects Knowledge Layer to Information Layer and manages data tasks within the KL." "C++, WebSocket client"
+                    connector = component "Information Layer Connector" "Subscribes to the data points of the use case in the Information Layer and sends the results back. Keeps a registry of open requests." "C++, WebSocket client"
+                    modelConfiguration = component "Model Configuration" "Reads the environment and model_config.json with the use case files: ontologies, rules, SHACL shapes and queries." "C++, JSON"
+                    tripleAssembler = component "Triple Assembler" "Turns each data message into RDF observations." "C++"
+                    reasoningQueryService = component "Reasoning Query Service" "Runs the output queries and turns the results into JSON." "C++"
                     reasonerAdaptor = component "Reasoner Adapters" "One adapter per inference engine (CQELS, RDFox, RDF4J) behind a common interface, chosen by inference_engine in model_config.json." "C++"
 
-                    reasonerAdaptor -> connector "Inference result (rules)" "HTTP"
-                    reasonerAdaptor -> connector "Inference result (query)" "HTTP"
-                    connector -> reasonerAdaptor "Trigger Graph database interactions (ontologies, triples, rules)" "HTTP"
-                    connector -> convertor "Sends tree-like data (json)" "HTTP"
-                    convertor -> connector "Sends Graph data (RDF)" "HTTP"
-                    convertor -> connector "Sends tree-like data (json)" "HTTP"
-                    connector -> convertor "Sends Graph data (RDF)" "HTTP"
+                    connector -> tripleAssembler "Passes data messages to" "in-process"
+                    connector -> reasoningQueryService "Gets results from" "in-process"
+                    tripleAssembler -> reasonerAdaptor "Loads observations using" "in-process"
+                    reasoningQueryService -> reasonerAdaptor "Runs output queries using" "in-process"
+                    reasonerAdaptor -> modelConfiguration "Loads ontologies and rules from" "in-process"
                 }
 
                 inferenceEngineService = container "Inference Engine Service" "Stores RDF data and evaluates rules and queries. One engine runs, chosen by the Compose profile." "CQELS (default), RDFox or RDF4J"
@@ -93,12 +93,12 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
             // Knowledge Layer external relationships
             knowledgeLayerServer.connector -> onboardOffboardApplications "Consuming Knowledge" "HTTP SPARQL"
             knowledgeLayerServer.connector -> cdsp.informationLayerServer.dbRouter "Returns new Information" "JSON-RPC 2.0 over WebSocket"
-            knowledgeEngineer -> cdsp.knowledgeLayerServer.reasonerAdaptor "Initialize with ontologies and rules (representing business logic) and update" "HTTP"
+            knowledgeEngineer -> cdsp.knowledgeLayerServer.modelConfiguration "Writes the use case files for" "files"
 
             // Graph RAG Server external relationships
             aiAgents -> graphRetrievalMcpServer.mcpTransport "Invokes Graph Retrieval Tool" "MCP Streamable HTTP"
             graphRetrievalMcpServer.informationLayerAdapter -> cdsp.informationLayerServer.dbRouter "Live and historical data" "JSON-RPC 2.0 over WebSocket"
-            graphRetrievalMcpServer.knowledgeGraphAdapter -> cdsp.knowledgeLayerServer.connector "SPARQL queries" "HTTP SPARQL"
+            graphRetrievalMcpServer.knowledgeGraphAdapter -> cdsp.knowledgeLayerServer "SPARQL queries" "HTTP SPARQL"
             vectorStorageServer -> graphRetrievalMcpServer.vectorStoreAdapter "Embedding search" "HTTP REST"
         }
 
