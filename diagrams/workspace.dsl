@@ -13,6 +13,10 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
             tags "External Software System"
         }
 
+        s2dm = softwareSystem "S2DM" "COVESA tool that generates data schemas from a GraphQL model." {
+            tags "External Software System"
+        }
+
         aiAgents = softwareSystem "AI Agents" "E.g. LLM based agent, graph retrieval via MCP" {
             tags "External Software System"
         }
@@ -47,8 +51,8 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
 
                 inferenceEngineService = container "Inference Engine Service" "Stores RDF data and evaluates rules and queries. One engine runs, chosen by the Compose profile." "CQELS (default), RDFox or RDF4J"
 
-                knowledgeLayerServer.reasonerAdaptor -> inferenceEngineService "Sends data, rules and queries to" "HTTP REST"
                 knowledgeLayerServer -> inferenceEngineService "Loads data and runs queries using" "HTTP REST"
+                knowledgeLayerServer.reasonerAdaptor -> inferenceEngineService "Sends data, rules and queries to" "HTTP REST"
             }
 
             vectorStorageServer = container "Vector Storage Server" "Stores ontology node embeddings." "e.g. Chroma" {
@@ -72,27 +76,33 @@ workspace "COVESA Central Data Service Playground (CDSP)" "C4 model diagrams for
                 sharedServices -> informationLayerAdapter "Live data and timeseries" "in-process"
             }
 
-            remotiveLabsBridge = container "RemotiveLabs Bridge" "Streams subscribed timeseries data from the RemotiveLabs virtual signal platform to the playground data store." "Python" {
-                -> remotiveLabsPlatform "Subscribes to signals" "Remotive API"
-                remotiveLabsPlatform -> cdsp.remotiveLabsBridge "Sends signal data timeseries" "Remotive API"
-                -> cdsp.timeseriesDataServer "Writes timeseries data stream" "IoTDB API/SQL"
+            remotiveLabsBridge = container "RemotiveLabs Bridge" "Streams subscribed signals from the RemotiveLabs virtual signal platform to the Information Layer. It can also write them to IoTDB directly." "Python" {
+                -> remotiveLabsPlatform "Subscribes to signals from" "Remotive API"
             }
 
             vissServer = container "VISS Server" "Serves VSS data via the VISS API." "VISSR" {
                 -> cdsp.timeseriesDataServer "Sends VSS get/set requests to" "IoTDB API/SQL"
             }
 
+            // Container relationships. They come before the component relationships, so that no implied relationships with component labels are created.
+            onboardOffboardApplications -> informationLayerServer "Read and write vehicle data and reasoning results using" "JSON-RPC 2.0 over WebSocket"
+            knowledgeLayerServer -> informationLayerServer "Subscribes to vehicle data from and writes results to" "JSON-RPC 2.0 over WebSocket"
+            remotiveLabsBridge -> informationLayerServer "Writes current values to" "JSON-RPC 2.0 over WebSocket"
+            s2dm -> informationLayerServer "Generates the data point schema for" "files"
+            s2dm -> knowledgeLayerServer "Generates the SHACL shapes for" "files"
+            knowledgeEngineer -> s2dm "Defines the data model using"
+            knowledgeEngineer -> knowledgeLayerServer "Writes the use case files for" "files"
+            informationLayerServer -> timeseriesDataServer "Reads, writes and polls data points in" "IoTDB Node.js client"
+
             // Information Layer external relationships
-            informationLayerServer.dbRouter -> onboardOffboardApplications "Consuming Information" "JSON-RPC 2.0 over WebSocket"
-            onboardOffboardApplications -> cdsp.informationLayerServer.dbRouter "Contributing Information" "JSON-RPC 2.0 over WebSocket"
+            onboardOffboardApplications -> cdsp.informationLayerServer.dbRouter "Read and write vehicle data and reasoning results using" "JSON-RPC 2.0 over WebSocket"
             informationLayerServer.iotdbHandler -> timeseriesDataServer "Reads, writes and polls data points in" "IoTDB Node.js client"
-            informationLayerServer.dbRouter -> knowledgeLayerServer.connector "Provides Information" "JSON-RPC 2.0 over WebSocket"
-            knowledgeEngineer -> cdsp.informationLayerServer.dbRouter "Provides semantic context for later conversion" "e.g. SHACL"
-            cdsp.remotiveLabsBridge -> cdsp.informationLayerServer.dbRouter "Writes current value of data stream" "JSON-RPC 2.0 over WebSocket"
+            cdsp.remotiveLabsBridge -> cdsp.informationLayerServer.dbRouter "Writes current values to" "JSON-RPC 2.0 over WebSocket"
+            s2dm -> cdsp.informationLayerServer.iotdbHandler "Generates the data point schema for" "files"
 
             // Knowledge Layer external relationships
-            knowledgeLayerServer.connector -> onboardOffboardApplications "Consuming Knowledge" "HTTP SPARQL"
-            knowledgeLayerServer.connector -> cdsp.informationLayerServer.dbRouter "Returns new Information" "JSON-RPC 2.0 over WebSocket"
+            knowledgeLayerServer.connector -> cdsp.informationLayerServer.dbRouter "Subscribes to vehicle data from and writes results to" "JSON-RPC 2.0 over WebSocket"
+            s2dm -> cdsp.knowledgeLayerServer.modelConfiguration "Generates the SHACL shapes for" "files"
             knowledgeEngineer -> cdsp.knowledgeLayerServer.modelConfiguration "Writes the use case files for" "files"
 
             // Graph RAG Server external relationships
